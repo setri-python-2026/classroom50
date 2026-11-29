@@ -350,6 +350,41 @@
       },
       "mode": "individual",
       "autograder": "default",
+      "tests": [
+        {
+          "name": "compiles",
+          "type": "run",
+          "run": "python3 -m compileall -q -x 'venv|/\\.' .",
+          "points": 1,
+          "show-output": true
+        },
+        {
+          "name": "pep8",
+          "type": "run",
+          "run": "pipx run pycodestyle .",
+          "timeout": 60,
+          "points": 1,
+          "show-output": true
+        },
+        {
+          "name": "uses regex",
+          "type": "run",
+          "run": "python3 \"$CLASSROOM50_BUNDLE_DIR/check.py\" uses-regex .",
+          "points": 1
+        },
+        {
+          "name": "uses json",
+          "type": "run",
+          "run": "python3 \"$CLASSROOM50_BUNDLE_DIR/check.py\" uses-json .",
+          "points": 1
+        },
+        {
+          "name": "file exceptions",
+          "type": "run",
+          "run": "python3 \"$CLASSROOM50_BUNDLE_DIR/check.py\" file-errors .",
+          "points": 1
+        }
+      ],
       "feedback_pr": true
     }
   ]
