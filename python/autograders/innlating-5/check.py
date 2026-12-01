@@ -10,6 +10,7 @@ Exit code 0 means PASS. Messages are printed for the student.
 import ast
 import contextlib
 import io
+import os
 import random
 import re
 import runpy
@@ -299,7 +300,8 @@ def sieve(path):
 
 FACES = ("Ace|Deuce|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten|Jack|Queen"
          "|King|10|[2-9]")
-CARD = re.compile(rf"\b({FACES}) of (Hearts|Diamonds|Clubs|Spades)\b",
+# \s+ around "of": padded faces like f"{face:<5} of {suit}" print "Ace   of".
+CARD = re.compile(rf"\b({FACES})\s+of\s+(Hearts|Diamonds|Clubs|Spades)\b",
                   re.IGNORECASE)
 
 
@@ -375,6 +377,98 @@ def uses_numpy(*paths):
     ok("numpy is used")
 
 
+# --- verkaetlan --------------------------------------------------------------
+# The project has no fixed file names, so these checks scan every .py file
+# under the given folder (normally ".", the student's repository).
+
+SKIP_DIRS = {"venv", "env", "__pycache__", "site-packages"}
+
+
+def python_files(folder):
+    paths = []
+    for root, dirs, files in os.walk(folder):
+        dirs[:] = sorted(d for d in dirs
+                         if d not in SKIP_DIRS and not d.startswith("."))
+        paths += [os.path.join(root, f) for f in sorted(files)
+                  if f.endswith(".py")]
+    if not paths:
+        fail("no .py files found in the repository")
+    return paths
+
+
+def called_from(tree, module):
+    """Names of the module's functions that the code calls.
+
+    Handles `import re`, `import re as r` and `from re import split`.
+    """
+    aliases, direct = set(), {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for a in node.names:
+                if a.name == module:
+                    aliases.add(a.asname or a.name)
+        elif isinstance(node, ast.ImportFrom) and node.module == module:
+            for a in node.names:
+                direct[a.asname or a.name] = a.name
+    names = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        if (isinstance(func, ast.Attribute)
+                and isinstance(func.value, ast.Name)
+                and func.value.id in aliases):
+            names.add(func.attr)
+        elif isinstance(func, ast.Name) and func.id in direct:
+            names.add(direct[func.id])
+    return names
+
+
+def project_calls(folder, module):
+    names = set()
+    for path in python_files(folder):
+        names |= called_from(parse(path), module)
+    return names
+
+
+REGEX_FUNCTIONS = {"match", "fullmatch", "search", "findall", "finditer",
+                   "split", "sub", "subn", "compile"}
+
+
+def uses_regex(folder):
+    if not project_calls(folder, "re") & REGEX_FUNCTIONS:
+        fail("no regular expressions found: Part 3 must use the re module "
+             "(e.g. re.match or re.split)")
+    ok("the re module is used")
+
+
+def uses_json(folder):
+    names = project_calls(folder, "json")
+    if not names & {"dump", "dumps"}:
+        fail("nothing is written as JSON (json.dump or json.dumps)")
+    if not names & {"load", "loads"}:
+        fail("no JSON is read back (json.load or json.loads)")
+    ok("JSON is both written and read")
+
+
+def opens_file(node):
+    for child in ast.walk(node):
+        if (isinstance(child, ast.Call) and isinstance(child.func, ast.Name)
+                and child.func.id == "open"):
+            return True
+    return False
+
+
+def file_errors(folder):
+    for path in python_files(folder):
+        for node in ast.walk(parse(path)):
+            if (isinstance(node, ast.Try) and node.handlers
+                    and any(opens_file(stmt) for stmt in node.body)):
+                ok("files are opened inside try/except")
+    fail("no open() inside a try block with an except: file handling "
+         "must catch exceptions")
+
+
 CHECKS = {
     "triangles": triangles,
     "nested-for": nested_for,
@@ -389,6 +483,9 @@ CHECKS = {
     "craps-dicts": craps_dicts,
     "craps-summary": craps_summary,
     "uses-numpy": uses_numpy,
+    "uses-regex": uses_regex,
+    "uses-json": uses_json,
+    "file-errors": file_errors,
 }
 
 if __name__ == "__main__":
