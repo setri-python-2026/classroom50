@@ -300,7 +300,8 @@ def sieve(path):
 
 FACES = ("Ace|Deuce|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten|Jack|Queen"
          "|King|10|[2-9]")
-CARD = re.compile(rf"\b({FACES}) of (Hearts|Diamonds|Clubs|Spades)\b",
+# \s+ around "of": padded faces like f"{face:<5} of {suit}" print "Ace   of".
+CARD = re.compile(rf"\b({FACES})\s+of\s+(Hearts|Diamonds|Clubs|Spades)\b",
                   re.IGNORECASE)
 
 
